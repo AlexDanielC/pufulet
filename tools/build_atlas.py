@@ -8,7 +8,7 @@ OUT=2.0
 # clip: (panel box, scale so the head keeps one size, fixed baseline or None, min component size)
 P=dict(
  idle=((440,10,1526,88),1.0,None,1000), peek=((1025,100,1526,168),.9,168,1000), blinkpeek=((440,100,874,168),.9,168,1000),
- walk=((425,183,930,252),1.27,247,1000), run=((1015,183,1526,252),1.3,246,1000),
+ run=((1015,183,1526,252),1.3,246,1000),
  sit=((430,265,884,342),1.1,None,1000), jump=((995,264,1526,342),1.25,None,1000),
  play=((443,356,1524,440),1.0,None,1000), stretch=((405,454,915,536),1.08,None,1000),
  groom=((1038,454,1526,536),1.08,None,1000), sleep=((422,550,1526,629),1.0,620,1000),
@@ -36,6 +36,37 @@ def add(clip,box,mask,al,scale,base):
     al2=np.clip(pm[...,3],0,1); rgb=np.where(al2[...,None]>.01,pm[...,:3]/np.maximum(al2,.01)[...,None],0)
     im=(np.dstack([np.clip(rgb,0,1),al2])*255+.5).astype(np.uint8)
     frames.append([clip,im,w/2.0,(base-(y0+Y0))*sc])
+# hi-res walk: tools/walk.png, 8 poses in a row. The drawn shadow becomes a soft one and the still tail gets a sway.
+SHEET=A
+A=np.array(Image.open('tools/walk.png').convert('RGBA')).astype(np.float32)
+WY0,WY1,GROUND=270,530,510
+band=A[WY0:WY1]; l,n=nd.label(band[...,3]>200)
+for i,x in enumerate(sorted(s[1].start for k,s in enumerate(nd.find_objects(l)) if (l[s]==k+1).sum()>20000)):
+    x0=max(0,x-6); x1=x0+270 if i<7 else A.shape[1]
+    c=A[WY0:WY1,x0:x1].copy(); al=np.clip((c[...,3]-25)/205,0,1)
+    if i<7: al[:,266:]=0
+    ll,_=nd.label(al>.3); sizes=np.bincount(ll.ravel()); sizes[0]=0
+    whisk=np.zeros_like(al,bool); whisk[70:170,230:]=True          # loose whiskers stay
+    al*=nd.binary_dilation(ll==sizes.argmax(),iterations=2)|whisk
+    yy=np.arange(WY0,WY1)[:,None]
+    sh=(yy>490)&(c[...,2]>c[...,0]+2)&(c[...,:3].mean(2)>85)&(al>.2)
+    sh=nd.binary_opening(sh,iterations=2); sh=nd.binary_dilation(sh,iterations=4)&(yy>490)&((c[...,2]>c[...,0]-4)|(yy>GROUND+1))&((c[...,:3].mean(2)>60)|(yy>GROUND+1))
+    al[sh]=0
+    al[(yy>GROUND+1).repeat(al.shape[1],1)]=0
+    ll,_=nd.label(al>.3); sizes=np.bincount(ll.ravel()); sizes[0]=0    # crumbs left over from the shadow
+    al*=nd.binary_dilation(ll==sizes.argmax(),iterations=1)|whisk
+    # tail sway: lean the rows above the rump, more towards the tip
+    k=np.clip((368-yy)/85.,0,1); k=k*k*(3-2*k); sway=6*np.sin(2*np.pi*i/8)
+    X=np.arange(al.shape[1])[None,:]; f=k*np.clip((118-X)/18.,0,1)*sway
+    Y,XX=np.mgrid[0:al.shape[0],0:al.shape[1]].astype(float)
+    pm=np.dstack([c[...,:3]*al[...,None],al]); pm=np.dstack([nd.map_coordinates(pm[...,q],[Y,XX-f],order=1) for q in range(4)])
+    al=pm[...,3]; rgb=pm[...,:3]/np.maximum(al,.02)[...,None]
+    # soft shadow underneath
+    e=.34*np.exp(-(((XX-118)/92)**2+((Y-(GROUND-WY0-2))/5.5)**2)**1.5); tot=al+e*(1-al)
+    rgb=np.where(tot[...,None]>.01,(rgb*al[...,None]+np.array([38,30,44])*(e*(1-al))[...,None])/np.maximum(tot,.01)[...,None],0)
+    A[WY0:WY1,x0:x1,:3]=np.clip(rgb,0,255)
+    add('walk',(x0,WY0,x1,WY1),np.ones_like(tot,bool),tot,.38,GROUND)
+A=SHEET
 for clip,(box,sc,base,mn) in P.items():
     x0,y0,x1,y1=box; al=ramp(A[y0:y1,x0:x1,3]); l,n=nd.label(al>.5)
     comps=[(s[1].start,i) for s,i in zip(nd.find_objects(l),range(1,n+1)) if (l[s]==i).sum()>mn]

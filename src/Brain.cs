@@ -163,7 +163,7 @@ partial class Cat
     IEnumerator Landing()
     {
         float hard = thrown; thrown = 0; yield return Flight();
-        if (hard > 1250 || Impact > 2500) yield return Dizzy();
+        if (hard > 1250) yield return Dizzy();
         else if (Chance(.4)) yield return Hold("happy", 1);
     }
     IEnumerator Slipped()

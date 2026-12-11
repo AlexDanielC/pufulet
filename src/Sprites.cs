@@ -28,7 +28,7 @@ class Sprites
         A("blink",     "idle",      9f,   false, .07f, .010f, 5, 7, 8, 7, 5);
         A("sit",       "sit",       4f,   true,  .18f, .012f, 0, 1, 2, 2, 2, 1, 0, 0, 1, 2, 3, 3, 2, 1);
         A("content",   "sit",       1.6f, true,  .35f, .016f, 3, 4, 5, 4);
-        A("walk",      "walk",      9f,   true,  .07f, 0,     3, 4, 3, 5, 6, 5);
+        A("walk",      "walk",      11f,  true,  .07f, 0,     0, 1, 2, 3, 4, 5, 6, 7);
         A("run",       "run",       14f,  true,  .05f, 0,     6, 4, 1, 5, 3);
         A("stretch",   "stretch",   5f,   false, .16f, 0,     0, 1, 2, 3, 3, 3, 3, 2, 0, 5, 5);
         A("groom",     "groom",     5f,   true,  .12f, .008f, 0, 1, 0, 1, 0, 1, 2, 3, 2, 3, 4, 3, 2, 3, 4, 5, 5, 6);
