@@ -15,7 +15,7 @@ static class Program
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     static readonly string home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Pufulet"), cfg = Path.Combine(home, "settings.txt");
-    static float size = 1; static Cat cat; static NotifyIcon tray; static Timer timer;
+    static float size = .78f; static Cat cat; static NotifyIcon tray; static Timer timer;
 
     [STAThread]
     static void Main(string[] args)
@@ -91,7 +91,7 @@ static class Program
         Check(m.Items, "Mod liniștit (lucrez)", cat.Quiet, delegate { cat.Quiet = !cat.Quiet; SaveCfg(); if (cat.Quiet) cat.Trick("Sleep"); });
         Check(m.Items, "Ascunde-o", cat.Hidden, delegate { cat.Hidden = !cat.Hidden; });
         var sz = new ToolStripMenuItem("Mărime"); m.Items.Add(sz);
-        Size_(sz, "Mică", .75f); Size_(sz, "Normală", 1f); Size_(sz, "Mare", 1.35f);
+        Size_(sz, "Mică", .62f); Size_(sz, "Normală", .78f); Size_(sz, "Mare", 1f);
         Check(m.Items, "Pornește odată cu Windows", AutoStart, delegate { AutoStart = !AutoStart; });
         m.Items.Add(new ToolStripSeparator());
         m.Items.Add("La revedere, Pufuleț", null, delegate { Application.Exit(); });
@@ -107,7 +107,7 @@ static class Program
     static void LoadCfg()
     {
         try { foreach (var l in File.ReadAllLines(cfg)) { var p = l.Split('='); if (p[0] == "size") size = float.Parse(p[1], CultureInfo.InvariantCulture); if (p[0] == "quiet") cat.Quiet = p[1] == "1"; } } catch { }
-        if (!(size >= .5f && size <= 2)) size = 1;
+        if (!(size >= .5f && size <= 2)) size = .78f;
     }
     static void SaveCfg()
     {

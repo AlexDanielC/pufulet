@@ -32,6 +32,7 @@ def add(clip,box,mask,al,scale,base):
     sc=scale*OUT; w,h=int(round(sub.shape[1]*sc)),int(round(sub.shape[0]*sc))
     pm=np.dstack([sub/255*a[...,None],a])
     pm=np.dstack([np.array(Image.fromarray(pm[...,i].astype(np.float32),'F').resize((w,h),Image.LANCZOS)) for i in range(4)])
+    pm=pm+.7*(pm-nd.gaussian_filter(pm,(1.3,1.3,0)))   # sharpen, colour and edge alike
     al2=np.clip(pm[...,3],0,1); rgb=np.where(al2[...,None]>.01,pm[...,:3]/np.maximum(al2,.01)[...,None],0)
     im=(np.dstack([np.clip(rgb,0,1),al2])*255+.5).astype(np.uint8)
     frames.append([clip,im,w/2.0,(base-(y0+Y0))*sc])

@@ -215,7 +215,7 @@ partial class Cat
             }
             else
             {
-                g.InterpolationMode = InterpolationMode.HighQualityBilinear;
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                 g.TranslateTransform(GX, GY + sink + pivot * S); g.RotateTransform(rot * (Mode == Mode.Held ? 1 : Facing)); g.TranslateTransform(0, -pivot * S);
                 g.ScaleTransform(kx, ky); g.DrawImage(img, -ax, -f.AY, f.W, f.H);
             }
