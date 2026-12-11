@@ -126,7 +126,7 @@ partial class Cat
             case "Meow": return Meow(); case "Laptop": return Laptop(); case "Belly": return Belly(); case "Butt": return Butt(); case "Love": return Love();
             case "Box": return Box(); case "Peek": return Peek(); case "Eat": return Eat(); case "Drink": return Drink(); case "Hunt": return Hunt();
             case "Yarn": return ChaseYarn(); case "Chase": return ChasePointer(); case "Purr": return Purr(); case "Come": return Come(); case "Dizzy": return Dizzy();
-            case "Startled": return Startled(); case "Happy": return Happy();
+            case "Arrive": return Arrive(); case "Startled": return Startled(); case "Happy": return Happy();
         }
         return Rest();
     }
@@ -246,7 +246,18 @@ partial class Cat
     IEnumerator Belly() { yield return Once("roll"); Anim_("belly"); for (int i = 0; i < 4; i++) { Heart(); yield return Wait(.7f); } yield return Hold("wiggle", 1.5f); yield return Hold("doze", .4f); }
     IEnumerator Meow() { Say(Any("Miau!", "Miau?", "Mrau!", "Miaaau…")); yield return Once("meow"); if (Chance(.4)) yield return Once("meow"); yield return Hold("idle", 1); }
     IEnumerator Startled() { Anim_("surprised"); Emit('!', 4, -155, 0, -16, .8f, 1.3f); Launch(X, Y, 70); while (Mode == Mode.Air) yield return null; yield return Wait(.9f); yield return Hold("curious", 1.4f); }
-    IEnumerator Wave() { Anim_("wave"); for (float t = 0; t < 2; t += Tickdt) { angle = (float)Math.Sin(t * 11) * 2.5f; yield return null; } angle = 0; }
+    IEnumerator Wave() { yield return Once("wave"); }
+    /// Hello! She peeks out from behind the taskbar, climbs up, meows and waves.
+    IEnumerator Arrive()
+    {
+        sink = 175 * S; Anim_("peekblink"); while (Tucked) yield return null;      // not over a film or a game
+        yield return Wait(.6f); Face(Pointer().X); yield return Sink(175, 62); yield return Wait(1.8f); yield return Sink(62, 0); Squash(2.4f); yield return Hold("idle", .4f);
+        Anim_("hello", true); Say("Miau!", 1.4f); bool said = false;
+        while (!AnimDone) { if (!said && animT > 1.5f) { said = true; Say(Hello, 2.6f); } yield return null; }
+        for (int i = 0; i < 3; i++) { Heart(); yield return Wait(.2f); }
+        yield return Hold("content", 1.5f);
+    }
+    static string Hello { get { int h = DateTime.Now.Hour; return h < 5 || h >= 23 ? "Nu dormi încă?" : h < 11 ? "Bună dimineața!" : h < 18 ? "Bună ziua!" : "Bună seara!"; } }
     IEnumerator Butt() { Anim_("back"); for (float t = 0; t < 2.4f; t += Tickdt) { angle = (float)Math.Sin(t * 7) * 2; yield return null; } angle = 0; yield return Hold("back", 2); }
     IEnumerator Dizzy()
     {

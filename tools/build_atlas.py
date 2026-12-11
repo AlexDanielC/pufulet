@@ -97,7 +97,7 @@ for i, m in enumerate(pieces(al, 20000)[1]):
     lean = k * np.clip((118 - X) / 18., 0, 1) * 6 * np.sin(2 * np.pi * i / 8)
     cut = np.dstack([rgb * f[..., None], f])[:, x0:x0 + 270]
     cut = np.dstack([nd.map_coordinates(cut[..., q], [Y, X - lean], order=1) for q in range(4)])
-    add('walk', cut[..., :3] / np.maximum(cut[..., 3:], .02), cut[..., 3], .76, GROUND)
+    add('walk', cut[..., :3] / np.maximum(cut[..., 3:], .02), cut[..., 3], .682, GROUND)
 
 # ---- running: the drawn shadows go away
 rgb, al = load('run'); o = raw('run'); L = o.mean(2); sat = o.max(2) - o.min(2); yy = np.arange(al.shape[0])[:, None]
@@ -108,25 +108,33 @@ for i, m in enumerate(pieces(al)[1]):
         paws = nd.binary_dilation((f[186:192] > .5).any(0), iterations=5)[None, :]      # below the ankles keep only what is under a paw
         f[(yy > 191) & ~paws | (yy > floor[i]) | (yy > floor[i] - 8) & (sat < 15) & (L > 52) & (L < 125)] = 0
         f = f * nd.binary_dilation(biggest(f), iterations=2)
-    add('run', rgb, f, .88, 205)
+    add('run', rgb, f, .846, 205)
 
-# ---- everything else is drawn the way it plays
+# ---- everything else is drawn the way it plays. The scales were measured, not guessed: the geometric mean of head size
+#      and body area is the same in every clip, so she neither grows nor shrinks between two animations
 sheet('expressions', 'emo', .51, 523)
-sheet('sleeping', 'sleep', .56, 500)
-sheet('funky_sleep', 'funky', .66)
-sheet('jump', 'jump', .72, air=(2, 3, 4))
-sheet('stretch_yawn', 'stretch', .63, 513)
-sheet('grooming', 'groom', .54)
-sheet('playing', 'play', .64, 481, .38)
-sheet('rolling', 'roll', .66)
-sheet('eating_drinking', 'food', .55, 517, .43)
-single('hugging_heart', 'love', .45)
-single('in_box', 'box', .45)
-single('hiding_in_box', 'boxhide', .43)
+sheet('sleeping', 'sleep', .543, 500)
+sheet('funky_sleep', 'funky', .676)
+sheet('jump', 'jump', .68, air=(2, 3, 4))
+sheet('stretch_yawn', 'stretch', .553, 513)
+sheet('grooming', 'groom', .527)
+sheet('playing', 'play', .637, 481, .38)
+sheet('rolling', 'roll', .65)
+sheet('eating_drinking', 'food', .558, 517, .43)
+single('hugging_heart', 'love', .47)
+single('in_box', 'box', .475)
+single('hiding_in_box', 'boxhide', .455)
 single('laptop', 'laptop', .48)
-single('from_behind', 'back', .46)
+single('from_behind', 'back', .465)
 single('reaching', 'reach', .46, True)
-single('reaching', 'wave', .46)
+
+# ---- the greeting: two rows, with a drawn shadow (see-through and dark) to take away
+rgb, al = load('greeting'); seen = np.array(Image.open('tools/sheets/greeting.png').convert('RGBA'))[..., 3]
+for y0, y1 in ((0, 350), (350, 724)):
+    r, f0, v = rgb[y0:y1], al[y0:y1].copy(), seen[y0:y1]; yy = np.arange(y1 - y0)[:, None]; bottom = 291 if y0 == 0 else 304
+    f0[(yy > bottom) & (v < 226) & (r.mean(2) < 110)] = 0
+    for m in pieces(f0)[1]:
+        f = f0 * nd.binary_dilation(m, iterations=2); add('hi', r, f, .515, np.where((f > .5).any(1))[0].max() - 1)
 
 # ---- toys: the yarn (without its loose end) and the butterfly
 rgb, al = load('playing'); Y, X = np.mgrid[0:al.shape[0], 0:al.shape[1]]

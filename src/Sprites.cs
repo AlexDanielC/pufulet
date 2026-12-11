@@ -71,7 +71,8 @@ class Sprites
         A("box",       "box",      1f,   true,  .16f, .010f, 0);
         A("boxhide",   "boxhide",  1f,   true,  .16f, .012f, 0);
         A("reach",     "reach",    1f,   true,  .08f, 0,     0);
-        A("wave",      "wave",     1f,   true,  .12f, 0,     0);
+        A("hello",     "hi",       6f,   false, .12f, 0,     0, 1, 2, 3, 4, 4, 5, 6, 8, 9, 10, 11, 10, 9, 10, 11, 10, 9, 10, 12, 13, 14, 15, 15);
+        A("wave",      "hi",       7f,   false, .11f, 0,     8, 9, 10, 11, 10, 9, 10, 11, 10, 9, 10, 12, 13, 14, 15);
         A("back",      "back",     1f,   true,  .22f, .012f, 0);
         A("laptop",    "laptop",   1f,   true,  .30f, .014f, 0);
     }

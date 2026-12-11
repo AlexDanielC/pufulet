@@ -23,6 +23,7 @@ static class Program
         Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
         if (args.Length > 3 && args[0] == "--film") { Film(args); return; }
         if (args.Length > 2 && args[0] == "--soak") { Soak(args); return; }
+        if (args.Length > 0 && args[0] == "--startup") Thread.Sleep(60000);      // let Windows settle down first
         bool first; using (var one = new Mutex(true, "Pufulet.DesktopPet", out first)) { if (first) Live(); GC.KeepAlive(one); }
     }
     static float BaseScale { get { float d = 144; try { d = Native.GetDpiForSystem(); } catch { } return d / 144f; } }
@@ -102,7 +103,7 @@ static class Program
     static bool AutoStart
     {
         get { using (var k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue("Pufulet") != null; }
-        set { using (var k = Registry.CurrentUser.CreateSubKey(RunKey)) if (value) k.SetValue("Pufulet", "\"" + Application.ExecutablePath + "\""); else k.DeleteValue("Pufulet", false); }
+        set { using (var k = Registry.CurrentUser.CreateSubKey(RunKey)) if (value) k.SetValue("Pufulet", "\"" + Application.ExecutablePath + "\" --startup"); else k.DeleteValue("Pufulet", false); }
     }
     static void LoadCfg()
     {

@@ -41,10 +41,11 @@ partial class Cat
         Invalidate();
     }
 
-    /// She arrives by dropping in from the top of the screen.
+    /// She arrives from behind the taskbar; where there is none, by dropping in from the top of the screen.
     public void Start()
     {
         FindScreen(Point.Empty); Anim_("fall");
+        if (Area.Bottom < Screen_.Bottom) { X = Area.Left + Area.Width * .72f; Y = Area.Bottom; Mode = Mode.Ground; Do(Arrive(), "Arrive"); return; }
         X = Area.Left + Area.Width * .6f; Y = Area.Top + 40; Mode = Mode.Air; Do(Landing(), "Landing");
     }
     void FindScreen(Point p) { var s = System.Windows.Forms.Screen.FromPoint(p); Area = s.WorkingArea; Screen_ = s.Bounds; }
