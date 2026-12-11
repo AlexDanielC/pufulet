@@ -14,4 +14,4 @@ O pisică British Shorthair care locuiește pe ecranul tău (Windows). Merge, al
 
 Se ascunde singură când ai ceva pe tot ecranul (joc, film) și doarme când pleci de la calculator.
 
-`src/` – programul (C#) · `tools/` – planșa cu desene și scriptul care decupează cadrele (`python tools/build_atlas.py`, cere Pillow, NumPy și SciPy)
+`src/` – programul (C#) · `tools/` – planșele cu desene și scriptul care decupează cadrele (`python tools/build_atlas.py`, cere Pillow, NumPy și SciPy)

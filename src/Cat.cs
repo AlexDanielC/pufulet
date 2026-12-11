@@ -258,7 +258,7 @@ partial class Cat
     {
         if (bubble == null) return;
         float t = Math.Min(1, Math.Min(bubbleT / .16f, (bubbleLen - bubbleT) / .2f)); if (t <= .02f) return;
-        var sz = g.MeasureString(bubble, bubbleFont); float w = sz.Width + 16 * S, h = sz.Height + 10 * S, x = GX + Facing * 34 * S, y = GY - 162 * S, r = 11 * S;
+        var sz = g.MeasureString(bubble, bubbleFont); float w = sz.Width + 16 * S, h = sz.Height + 10 * S, x = GX + Facing * 34 * S, y = GY - 176 * S, r = 11 * S;
         var st = g.Save(); g.TranslateTransform(Math.Max(w / 2 + 4, Math.Min(CW - w / 2 - 4, x)), y); g.ScaleTransform(Ease(t), Ease(t));
         using (var p = new GraphicsPath())
         {

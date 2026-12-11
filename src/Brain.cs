@@ -55,7 +55,7 @@ partial class Cat
         if (Asleep) { Do(WokenUp(), "WokenUp"); return; }
         if (sink > 0) { Do(PopOut(), "PopOut"); Say("Cucu-bau!"); return; }
         Squash(-2.4f); if (clicks > 1) { Heart(); return; }
-        switch (Rnd.Next(7))
+        switch (Rnd.Next(8))
         {
             case 0: Do(Love(), "Love"); break;
             case 1: Do(Meow(), "Meow"); break;
@@ -63,6 +63,7 @@ partial class Cat
             case 3: Do(Belly(), "Belly"); break;
             case 4: Do(Rolling(), "Rolling"); break;
             case 5: Do(Happy(), "Happy"); break;
+            case 6: Do(Wave(), "Wave"); Say(Any("Salut!", "Bună!")); break;
             default: Do(Butt(), "Butt"); break;
         }
     }
@@ -197,7 +198,7 @@ partial class Cat
     }
     IEnumerator Groom() { Anim_("groom"); yield return Wait(R(4, 8)); yield return Hold("content", 1.5f); }
     IEnumerator Stretch() { yield return Once("stretch"); yield return Hold("idle", 1); }
-    IEnumerator Yawn() { Anim_("yawn"); for (float t = 0; t < 1.5f; t += Tickdt) { sy = 1 + .05f * (float)Math.Sin(t / 1.5 * Math.PI); yield return null; } sy = 1; }
+    IEnumerator Yawn() { yield return Once("yawn"); }
     IEnumerator Stroll()
     {
         for (int i = Rnd.Next(1, 4); i > 0; i--)
@@ -211,19 +212,19 @@ partial class Cat
         if (On != IntPtr.Zero && Chance(.6)) yield return HopDown();
         yield return Go(X + R(-260, 260) * S, false);
         yield return Hold("sit", .5f); yield return Yawn(); Facing = -Facing; yield return Hold("content", .35f); Facing = -Facing;
-        yield return Once("settle"); Asleep = true; Anim_("sleep" + Rnd.Next(1, 4));
+        bool funky = Chance(.3); yield return Once(funky ? "funkyin" : "settle"); Asleep = true; Anim_(funky ? "sleep3" : "sleep1");
         float end = Clock + R(40, 100) + (Night ? 120 : 0) + (Quiet ? 90 : 0), z = 0, turn = Clock + R(15, 30);
         while (Clock < end || UserIdle() > 300)
         {
             if (Clock > z) { z = Clock + R(1.5, 2.4); Emit('z', Facing * 34, -62, Facing * 9, -26, 2.2f, R(.7, 1.2)); }
-            if (Clock > turn) { turn = Clock + R(15, 35); Anim_("sleep" + Rnd.Next(1, 5)); }
+            if (Clock > turn) { turn = Clock + R(15, 35); if (funky) { yield return Once("funkyout"); funky = false; Anim_("sleep1"); } else if (Chance(.35)) { yield return Once("funkyin"); funky = true; Anim_("sleep3"); } else Anim_(Any("sleep1", "sleep2")); }
             yield return null;
         }
-        Asleep = false; yield return Hold("doze", 1); yield return Yawn(); yield return Stretch();
+        Asleep = false; if (funky) yield return Once("funkyout"); yield return Once("wake"); yield return Stretch();
     }
     IEnumerator WokenUp()
     {
-        yield return Hold("doze", .7f); Say(Any("Mmm… ce-i?", "Încă cinci minute…")); yield return Yawn();
+        yield return Hold("doze", .7f); Say(Any("Mmm… ce-i?", "Încă cinci minute…")); yield return Once("wake");
         if (Energy < .35f) yield return Sleep(); else yield return Stretch();
     }
     IEnumerator Laptop()    // the cat found your keyboard
@@ -245,7 +246,8 @@ partial class Cat
     IEnumerator Belly() { yield return Once("roll"); Anim_("belly"); for (int i = 0; i < 4; i++) { Heart(); yield return Wait(.7f); } yield return Hold("wiggle", 1.5f); yield return Hold("doze", .4f); }
     IEnumerator Meow() { Say(Any("Miau!", "Miau?", "Mrau!", "Miaaau…")); yield return Once("meow"); if (Chance(.4)) yield return Once("meow"); yield return Hold("idle", 1); }
     IEnumerator Startled() { Anim_("surprised"); Emit('!', 4, -155, 0, -16, .8f, 1.3f); Launch(X, Y, 70); while (Mode == Mode.Air) yield return null; yield return Wait(.9f); yield return Hold("curious", 1.4f); }
-    IEnumerator Butt() { Anim_("butt"); for (float t = 0; t < 2.4f; t += Tickdt) { angle = (float)Math.Sin(t * 7) * 2; yield return null; } angle = 0; yield return Hold("back", 2); }
+    IEnumerator Wave() { Anim_("wave"); for (float t = 0; t < 2; t += Tickdt) { angle = (float)Math.Sin(t * 11) * 2.5f; yield return null; } angle = 0; }
+    IEnumerator Butt() { Anim_("back"); for (float t = 0; t < 2.4f; t += Tickdt) { angle = (float)Math.Sin(t * 7) * 2; yield return null; } angle = 0; yield return Hold("back", 2); }
     IEnumerator Dizzy()
     {
         Anim_("dizzy"); Say("@_@"); float s = 0;
@@ -255,13 +257,13 @@ partial class Cat
     IEnumerator Dangle()
     {
         Anim_("hang"); if (Chance(.6)) Say(Any("Miau!", "Pune-mă jos!", "Uiii!"), 1.2f);
-        while (Mode == Mode.Held) { pivot = -95; angle = -48 * Facing; yield return null; }
+        while (Mode == Mode.Held) { pivot = -95; angle = -18 * Facing; yield return null; }
     }
-    IEnumerator Welcome() { yield return Once("stretch"); yield return Come(); Say("Ai venit!", 2.4f); yield return Love(); }
+    IEnumerator Welcome() { yield return Once("stretch"); yield return Come(); Say("Ai venit!", 2.4f); yield return Wave(); yield return Love(); }
     IEnumerator Come()
     {
         if (On != IntPtr.Zero) yield return HopDown();
-        var p = Pointer(); yield return Go(p.X, Math.Abs(p.X - X) > 400 * S); Face(Pointer().X); Say("Miau!"); yield return Once("meow"); yield return Hold("lookup", 2);
+        var p = Pointer(); yield return Go(p.X, Math.Abs(p.X - X) > 400 * S); Face(Pointer().X); Say("Salut!"); yield return Wave(); yield return Hold("idle", 1);
     }
 
     // ---------------------------------------------------------------- mischief
@@ -299,8 +301,8 @@ partial class Cat
     }
     IEnumerator Play() { Anim_("play"); yield return Wait(R(4, 8)); Energy -= .04f; yield return Hold("content", 1); }
     IEnumerator Rolling() { yield return Once("roll"); if (Chance(.5)) yield return Hold("wiggle", 2); yield return Hold("doze", .5f); }
-    IEnumerator Eat() { yield return Once("eatstart"); yield return Hold("eat", R(5, 8)); Energy += .15f; yield return Happy(); yield return Groom(); }
-    IEnumerator Drink() { yield return Hold("drink", R(4, 7)); yield return Hold("content", 1.5f); }
+    IEnumerator Eat() { yield return Once("eatstart"); float end = Clock + R(5, 8); Anim_("eat"); while (Clock < end) { Squash(-.7f); yield return Wait(.36f); } Energy += .15f; yield return Hold("eatend", 1.2f); yield return Happy(); yield return Groom(); }
+    IEnumerator Drink() { yield return Once("drinkstart"); yield return Hold("drink", R(4, 7)); yield return Hold("drinkend", 1.5f); }
     IEnumerator Box()       // if it fits, I sits
     {
         Anim_("crouch"); yield return Wait(.3f); Launch(X, Y, 80); while (Mode == Mode.Air) { Anim_("apex"); yield return null; }
@@ -315,16 +317,16 @@ partial class Cat
     IEnumerator Peek()      // dives behind the taskbar and pops up somewhere else
     {
         if (On != IntPtr.Zero || Area.Bottom >= Screen_.Bottom) yield break;
-        Anim_("crouch"); Squash(-2); yield return Wait(.25f); yield return Sink(0, 170);
+        Anim_("crouch"); Squash(-2); yield return Wait(.25f); yield return Sink(0, 175);
         for (int i = Rnd.Next(2, 4); i > 0; i--)
         {
             float span = R(250, 900) * S * (Chance(.5) ? 1 : -1); if (X + span < MinX || X + span > MaxX) span = -span; X = InX(X + span);
             Face(Pointer().X); Anim_(Chance(.6) ? "peek" : "peekblink", true); yield return Wait(R(.4, 1));
-            yield return Sink(130, 2); yield return Wait(R(1.8, 3.2)); yield return Sink(2, 130);
+            yield return Sink(175, 62); yield return Wait(R(2.2, 4)); yield return Sink(62, 175);
         }
         yield return PopOut();
     }
-    IEnumerator PopOut() { Anim_("sit"); yield return Sink(150, 0); Squash(2); yield return Once("blink"); yield return Happy(); }
+    IEnumerator PopOut() { Anim_("sit"); yield return Sink(sink > 0 ? sink / S : 175, 0); Squash(2); yield return Once("blink"); yield return Happy(); }
     IEnumerator Sink(float a, float b) { for (float t = 0; t < 1; t += Tickdt / .38f) { sink = (a + (b - a) * Ease(t)) * S; yield return null; } sink = b * S; }
 
     /// One stretch of running, short enough that she can change her mind.
@@ -344,7 +346,7 @@ partial class Cat
             {   // pounce
                 Anim_("crouch"); shake = true; yield return Wait(.45f); shake = false;
                 Launch(InX(X + Math.Max(-480 * S, Math.Min(480 * S, off * 1.6f))), Y, Math.Min(up / S - 60, 520));
-                while (Mode == Mode.Air) { Anim_(VY < 200 * S ? "reach" : "fall"); if (Dist(Pointer()) < 90 * S) got = true; yield return null; }
+                while (Mode == Mode.Air) { Anim_(VY < 200 * S ? "leap" : "fall"); if (Dist(Pointer()) < 90 * S) got = true; yield return null; }
                 yield return Once("land");
             }
             else { Anim_("reach"); Squash(1.6f); yield return Wait(.35f); if (Dist(Pointer()) < 200 * S) got = true; else yield return Hold("crouch", .3f); }
@@ -387,7 +389,7 @@ partial class Cat
             VX = 0; Anim_("reach"); Squash(1); yield return Wait(R(.3, .8));
             if (Y - Fly.Y < 420 * S && Chance(.7))
             {
-                Launch(InX(X + Math.Max(-160 * S, Math.Min(160 * S, d * 2))), Y, 120); while (Mode == Mode.Air) { Anim_(VY < 250 * S ? "reach" : "fall"); yield return null; }
+                Launch(InX(X + Math.Max(-160 * S, Math.Min(160 * S, d * 2))), Y, 120); while (Mode == Mode.Air) { Anim_(VY < 250 * S ? "leap" : "fall"); yield return null; }
                 Fly.Startle(); yield return Once("land");
             }
             else yield return Hold("lookup", .7f);

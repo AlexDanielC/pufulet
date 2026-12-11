@@ -1,141 +1,174 @@
-"""Cuts Pufulet's frames out of sheet.png -> src/atlas.png + src/atlas.txt
-atlas.txt line: clip index x y w h anchorX anchorY   (anchor = ground point between the paws)"""
+"""Cuts Pufulet's frames out of tools/sheets/*.png -> src/atlas.png + src/atlas.txt + src/pufulet.ico
+atlas.txt line: clip index x y w h anchorX anchorY   (anchor = ground point between the paws)
+Needs Pillow, NumPy, SciPy.  An optional argument is a folder for contact sheets (to check by eye)."""
 from PIL import Image, ImageDraw
-import numpy as np
+import numpy as np, os, sys
 from scipy import ndimage as nd
-A=np.array(Image.open('tools/sheet.png').convert('RGBA')).astype(np.float32)
-OUT=2.0
-# clip: (panel box, scale so the head keeps one size, fixed baseline or None, min component size)
-P=dict(
- idle=((440,10,1526,88),1.0,None,1000), peek=((1025,100,1526,168),.9,168,1000), blinkpeek=((440,100,874,168),.9,168,1000),
- run=((1015,183,1526,252),1.3,246,1000),
- sit=((430,265,884,342),1.1,None,1000), jump=((995,264,1526,342),1.25,None,1000),
- play=((443,356,1524,440),1.0,None,1000), stretch=((405,454,915,536),1.08,None,1000),
- groom=((1038,454,1526,536),1.08,None,1000), sleep=((422,550,1526,629),1.0,620,1000),
- roll=((380,643,928,718),1.05,705,1000), curious=((1048,643,1526,718),1.08,None,1000),
- eat=((105,732,555,806),1.05,None,1000), drink=((662,732,1019,806),1.05,None,1000), meow=((1135,732,1526,806),1.08,None,1000))
-EX=dict(love=((25,870,146,980),.74),happy=((155,874,236,980),.8),yawn=((236,862,322,980),.72),surprised=((322,882,416,980),.78),
- dizzy=((424,868,512,980),.74),box=((532,866,638,974),.82),boxhide=((638,884,736,974),.82),behind=((738,834,818,966),.72),
- reach=((826,856,936,972),.76),zoom=((944,882,1064,966),1.0),back=((1066,862,1156,966),.8),laptop=((1162,846,1345,976),.85),belly=((1338,858,1518,984),.62))
-lum=A[...,:3].mean(2)
-def ramp(a,lo=140,hi=238): return np.clip((a-lo)/(hi-lo),0,1)
-def keep(mask,al):            # keep alpha only close to the component, antialiased
-    m=nd.binary_dilation(mask,iterations=2); return al*m
-frames=[]
-def add(clip,box,mask,al,scale,base):
-    x0,y0,x1,y1=box
-    a=keep(mask,al)
-    ys,xs=np.where(a>.05); X0,X1,Y0,Y1=xs.min(),xs.max()+1,ys.min(),ys.max()+1
-    sub=A[y0+Y0:y0+Y1,x0+X0:x0+X1,:3]; a=a[Y0:Y1,X0:X1]
-    if base is None:
-        br=(a>.6)&(sub.mean(2)>92); rows=np.where(br.sum(1)>=4)[0]; base=y0+Y0+rows.max()+1
-    sc=scale*OUT; w,h=int(round(sub.shape[1]*sc)),int(round(sub.shape[0]*sc))
-    pm=np.dstack([sub/255*a[...,None],a])
-    pm=np.dstack([np.array(Image.fromarray(pm[...,i].astype(np.float32),'F').resize((w,h),Image.LANCZOS)) for i in range(4)])
-    pm=pm+.7*(pm-nd.gaussian_filter(pm,(1.3,1.3,0)))   # sharpen, colour and edge alike
-    al2=np.clip(pm[...,3],0,1); rgb=np.where(al2[...,None]>.01,pm[...,:3]/np.maximum(al2,.01)[...,None],0)
-    im=(np.dstack([np.clip(rgb,0,1),al2])*255+.5).astype(np.uint8)
-    frames.append([clip,im,w/2.0,(base-(y0+Y0))*sc])
-# hi-res walk: tools/walk.png, 8 poses in a row. The drawn shadow becomes a soft one and the still tail gets a sway.
-SHEET=A
-A=np.array(Image.open('tools/walk.png').convert('RGBA')).astype(np.float32)
-WY0,WY1,GROUND=270,530,510
-band=A[WY0:WY1]; l,n=nd.label(band[...,3]>200)
-for i,x in enumerate(sorted(s[1].start for k,s in enumerate(nd.find_objects(l)) if (l[s]==k+1).sum()>20000)):
-    x0=max(0,x-6); x1=x0+270 if i<7 else A.shape[1]
-    c=A[WY0:WY1,x0:x1].copy(); al=np.clip((c[...,3]-25)/205,0,1)
-    if i<7: al[:,266:]=0
-    ll,_=nd.label(al>.3); sizes=np.bincount(ll.ravel()); sizes[0]=0
-    whisk=np.zeros_like(al,bool); whisk[70:170,230:]=True          # loose whiskers stay
-    al*=nd.binary_dilation(ll==sizes.argmax(),iterations=2)|whisk
-    yy=np.arange(WY0,WY1)[:,None]
-    sh=(yy>490)&(c[...,2]>c[...,0]+2)&(c[...,:3].mean(2)>85)&(al>.2)
-    sh=nd.binary_opening(sh,iterations=2); sh=nd.binary_dilation(sh,iterations=4)&(yy>490)&((c[...,2]>c[...,0]-4)|(yy>GROUND+1))&((c[...,:3].mean(2)>60)|(yy>GROUND+1))
-    al[sh]=0
-    al[(yy>GROUND+1).repeat(al.shape[1],1)]=0
-    ll,_=nd.label(al>.3); sizes=np.bincount(ll.ravel()); sizes[0]=0    # crumbs left over from the shadow
-    al*=nd.binary_dilation(ll==sizes.argmax(),iterations=1)|whisk
-    # tail sway: lean the rows above the rump, more towards the tip
-    k=np.clip((368-yy)/85.,0,1); k=k*k*(3-2*k); sway=6*np.sin(2*np.pi*i/8)
-    X=np.arange(al.shape[1])[None,:]; f=k*np.clip((118-X)/18.,0,1)*sway
-    Y,XX=np.mgrid[0:al.shape[0],0:al.shape[1]].astype(float)
-    pm=np.dstack([c[...,:3]*al[...,None],al]); pm=np.dstack([nd.map_coordinates(pm[...,q],[Y,XX-f],order=1) for q in range(4)])
-    al=pm[...,3]; rgb=pm[...,:3]/np.maximum(al,.02)[...,None]
-    # soft shadow underneath
-    e=.34*np.exp(-(((XX-118)/92)**2+((Y-(GROUND-WY0-2))/5.5)**2)**1.5); tot=al+e*(1-al)
-    rgb=np.where(tot[...,None]>.01,(rgb*al[...,None]+np.array([38,30,44])*(e*(1-al))[...,None])/np.maximum(tot,.01)[...,None],0)
-    A[WY0:WY1,x0:x1,:3]=np.clip(rgb,0,255)
-    add('walk',(x0,WY0,x1,WY1),np.ones_like(tot,bool),tot,.38,GROUND)
-A=SHEET
-for clip,(box,sc,base,mn) in P.items():
-    x0,y0,x1,y1=box; al=ramp(A[y0:y1,x0:x1,3]); l,n=nd.label(al>.5)
-    comps=[(s[1].start,i) for s,i in zip(nd.find_objects(l),range(1,n+1)) if (l[s]==i).sum()>mn]
-    for x,i in sorted(comps):
-        m=l==i
-        if clip=='play':   # a yarn ball that floats apart belongs to the cat on its left
-            s=nd.find_objects(m.astype(int))[0]
-            for j in range(1,n+1):
-                o=nd.find_objects(l)[j-1]
-                if 250<(l==j).sum()<mn and s[1].start<o[1].start<s[1].stop+8: m=m|(l==j)
-        add(clip,box,m,al,sc,base)
-for clip,(box,sc) in EX.items():
-    x0,y0,x1,y1=box
-    if clip=='laptop':
-        al=Image.new('L',((x1-x0)*8,(y1-y0)*8)); pts=[(1088,88),(1100,83),(1228,78),(1224,136),(1260,121),(1310,118),(1360,130),(1398,165),(1416,215),(1415,248),(1440,258),(1444,290),(1345,363),(1330,362),(1050,341),(1046,318),(1034,310),(1038,295)]
-        ImageDraw.Draw(al).polygon([((730+p[0]/2.375-x0)*8,(820+p[1]/2.375-y0)*8) for p in pts],fill=255)
-        al=np.array(al.resize((x1-x0,y1-y0),Image.LANCZOS))/255.; m=al>.4
-    elif clip=='belly':
-        L=lum[y0:y1,x0:x1]; m=L>96; m=nd.binary_opening(m); l,n=nd.label(m); m=l==(1+np.argmax([(l==i).sum() for i in range(1,n+1)]))
-        m=nd.binary_fill_holes(nd.binary_closing(m,iterations=2)); m[:, :2]=0
-        al=np.clip(nd.gaussian_filter(m.astype(float),.7)*1.6-.3,0,1)
-    else:
-        al=ramp(A[y0:y1,x0:x1,3],205,246); l,n=nd.label(al>.55); m=l==(1+np.argmax([(l==i).sum() for i in range(1,n+1)]))
-    if clip=='back': m=m&nd.binary_fill_holes(nd.binary_opening(lum[y0:y1,x0:x1]>88)); al=al*nd.binary_dilation(m)
-    add(clip,box,m,al,sc,None)
-# props: yarn ball, butterfly
-def prop(clip,box,maskf,sc):
-    x0,y0,x1,y1=box; S=A[y0:y1,x0:x1,:3]; m=maskf(S,x0,y0); al=np.clip(nd.gaussian_filter(m.astype(float),.5)*1.5-.25,0,1)
-    add(clip,box,m,al,sc,None); frames[-1][3]=frames[-1][1].shape[0]/2
-prop('ball',(636,408,668,437),lambda S,x,y:(lambda g:(g[0]+y-422.7)**2+(g[1]+x-651.8)**2<11.8**2)(np.mgrid[0:S.shape[0],0:S.shape[1]]),1.0)
-def bf(S,x,y):
-    m=(S[...,2]>S[...,0]+35)&(S[...,2]>130); l,n=nd.label(nd.binary_closing(m)); return l==(1+np.argmax([(l==i).sum() for i in range(1,n+1)]))
-prop('butterfly',(932,834,974,872),bf,1.2)
-# horizontal alignment inside a clip: slide every frame onto the previous one (smallest premultiplied difference)
-prev=None
-def canvas(f,dx):
-    c=np.zeros((230,460),np.float32); im=f[1]; g=im[...,:3].mean(2)/255.*(im[...,3]/255.)+im[...,3]/255.*.6
-    x=int(round(230-f[2]+dx)); y=int(round(200-f[3])); h,w=g.shape
-    y2=max(y,0); c[y2:y+h, x:x+w]=g[y2-y:][: 230-y2]; return c
-for f in frames:
-    if prev is not None and prev[0]==f[0]:
-        ref=canvas(prev,0); best=min(range(-36,37),key=lambda d:((canvas(f,d)-ref)**2).sum()+d*d*.02)
-        f[2]-=best
-    prev=f
-W=1600;x=y=rh=0;pos=[]
-for f in frames:
-    h,w=f[1].shape[:2]
-    if x+w+2>W: x=0;y+=rh+2;rh=0
-    pos.append((x,y)); x+=w+2; rh=max(rh,h)
-at=np.zeros((y+rh,W,4),np.uint8); cnt={}; lines=[]
-for f,(x,y) in zip(frames,pos):
-    h,w=f[1].shape[:2]; at[y:y+h,x:x+w]=f[1]; i=cnt.get(f[0],0); cnt[f[0]]=i+1
-    lines.append('%s %d %d %d %d %d %.1f %.1f'%(f[0],i,x,y,w,h,f[2],f[3]))
-import os; os.makedirs('src',exist_ok=True)
-Image.fromarray(at).save('src/atlas.png',optimize=True); open('src/atlas.txt','w',newline='\n').write('\n'.join(lines)+'\n'); print(at.shape,cnt)
-# contact sheet, every frame placed on its anchor, for checking by eye
-clips=list(cnt); CW,CH=200,190
-for bgn,bg,part in (('w',(255,255,255),clips[:9]),('g',(40,110,60),clips[9:])):
-    rows=[]; 
-    for c in part:
-        fs=[f for f in frames if f[0]==c]
-        for k in range(0,len(fs),10): rows.append(fs[k:k+10])
-    sh=Image.new('RGB',(CW*10,CH*len(rows)),bg); d=ImageDraw.Draw(sh)
-    for r,fs in enumerate(rows):
-        d.text((4,r*CH+4),fs[0][0],fill=(255,0,0)); d.line((0,r*CH+170,CW*10,r*CH+170),fill=(200,120,120))
-        for c,f in enumerate(fs):
-            im=Image.fromarray(f[1]); sh.paste(im,(int(c*CW+CW/2-f[2]),int(r*CH+170-f[3])),im)
-    sh.save(os.path.join(os.environ['TEMP'],'contact_%s.png'%bgn))
 
-# app icon: the head from the first idle frame
-f=frames[0][1]; h=Image.fromarray(f).crop((20,0,f.shape[1],92)); q=Image.new('RGBA',(96,96)); q.paste(h,((96-h.width)//2,2),h)
-q.resize((256,256),Image.LANCZOS).save('src/pufulet.ico',sizes=[(16,16),(32,32),(48,48),(256,256)])
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+FUR = np.array([174., 150., 151.])              # every sheet is toned to this fur colour
+
+def load(name):
+    a = np.array(Image.open('tools/sheets/%s.png' % name).convert('RGBA')).astype(np.float32)
+    rgb, al = a[..., :3], np.clip((a[..., 3] - 25) / 205, 0, 1)
+    L, sat = rgb.mean(2), rgb.max(2) - rgb.min(2)
+    fur = (al > .95) & (L > 125) & (L < 225) & (sat < 40)
+    gain = np.clip(FUR / np.median(rgb[fur], 0), .84, 1.08)
+    w = np.clip((L - 60) / 60, 0, 1) * np.clip((75 - sat) / 30, 0, 1)      # greys only: eyes, bowls and yarn keep their colour
+    return rgb * (1 + w[..., None] * (gain - 1)), al
+
+def raw(name): return np.array(Image.open('tools/sheets/%s.png' % name).convert('RGB')).astype(np.float32)      # before toning
+
+def pieces(al, big=8000, small=60):
+    """One mask per cat, left to right; loose bits (yarn, sparks, stars) join the cat on their left."""
+    l, n = nd.label(al > .5); sl = nd.find_objects(l); size = np.bincount(l.ravel(), minlength=n + 1)
+    cats = sorted((sl[k - 1][1].start, k) for k in range(1, n + 1) if size[k] > big)
+    groups = [[k] for _, k in cats]
+    for k in range(1, n + 1):
+        if small < size[k] <= big:
+            left = [i for i, (x, _) in enumerate(cats) if x < sl[k - 1][1].start]
+            if left: groups[left[-1]].append(k)
+    every = np.isin(l, [k for g in groups for k in g])
+    out = []
+    for g in groups:
+        m = np.isin(l, g); out.append(nd.binary_dilation(m, iterations=2) & ~(every & ~m))
+    return out, [l == k for _, k in cats]
+
+def biggest(f, t=.4):
+    l, _ = nd.label(f > t); s = np.bincount(l.ravel()); s[0] = 0
+    return l == s.argmax()
+
+frames = []
+def add(clip, rgb, al, scale, base, ax=None, shadow=True, sharpen=.3):
+    ys, xs = np.where(al > .05); X0, X1, Y0, Y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+    rgb, al = rgb[Y0:Y1, X0:X1], al[Y0:Y1, X0:X1]; w, h = int(round((X1 - X0) * scale)), int(round((Y1 - Y0) * scale))
+    pm = np.dstack([rgb / 255 * al[..., None], al])
+    pm = np.dstack([np.array(Image.fromarray(pm[..., i].astype(np.float32)).resize((w, h), Image.LANCZOS)) for i in range(4)])
+    pm = np.pad(pm, ((2, 10), (24, 24), (0, 0)))
+    pm += sharpen * (pm - nd.gaussian_filter(pm, (1.2, 1.2, 0)))
+    a = np.clip(pm[..., 3], 0, 1); c = np.clip(pm[..., :3], 0, a[..., None]); ay = (base - Y0) * scale + 2
+    if shadow:
+        g = int(round(ay)); pad = max(0, g + 10 - a.shape[0])
+        a = np.pad(a, ((0, pad), (0, 0))); c = np.pad(c, ((0, pad), (0, 0), (0, 0)))
+        near = (a[max(0, g - 34):g] > .5).any(0); foot = np.where(near if near.any() else (a > .5).any(0))[0]
+        cx, rx = (foot.min() + foot.max()) / 2, (foot.max() - foot.min()) / 2 + 1
+        Y, X = np.mgrid[0:a.shape[0], 0:a.shape[1]]
+        e = .36 * np.exp(-(((X - cx) / rx) ** 2 + ((Y - g) / 4.5) ** 2) ** 1.4)
+        c = c + np.array([38, 30, 44]) / 255 * (e * (1 - a))[..., None]; a = a + e * (1 - a)
+    rgb = np.where(a[..., None] > .01, c / np.maximum(a, .01)[..., None], 0)
+    frames.append([clip, (np.dstack([np.clip(rgb, 0, 1), a]) * 255 + .5).astype(np.uint8), a.shape[1] / 2. if ax is None else 24 + (a.shape[1] - 48) * ax, ay])
+
+def sheet(name, clip, scale, base=None, ax=None, air=()):
+    rgb, al = load(name)
+    for i, m in enumerate(pieces(al)[0]):
+        f = al * m
+        add(clip, rgb, f, scale, np.where((f > .5).any(1))[0].max() - 1 if base is None else base, ax, i not in air)
+
+def single(name, clip, scale, only_cat=False):
+    rgb, al = load(name); g, cats = pieces(al)
+    f = al * (nd.binary_dilation(cats[0], iterations=2) if only_cat else g[0])
+    add(clip, rgb, f, scale, np.where((f > .5).any(1))[0].max() - 1)
+
+# ---- sitting: the drawn frames 0-7, then mixtures of one frame's head with another's body:
+#      8-11 tail moving with eyes open, 12-13 blinking with the tail still
+rgb, al = load('sitting'); cells = []
+for m in pieces(al)[0]:
+    f = al * m; r = np.where((f > .5).any(0))[0].max() + 4
+    cells.append((rgb[200:520, r - 250:r].copy(), f[200:520, r - 250:r].copy()))
+for head, body in [(i, i) for i in range(8)] + [(0, 2), (0, 3), (0, 4), (0, 5), (2, 0), (3, 0)]:
+    c, a = cells[body][0].copy(), cells[body][1].copy(); k = 365 - 200
+    if head != body: c[:k], a[:k] = cells[head][0][:k], cells[head][1][:k]
+    add('sit', c, a, .53, 506 - 200)
+
+# ---- walking: the drawn shadow goes away and the still tail gets a sway
+rgb, al = load('walk'); GROUND = 510; al[:262] = 0; al[524:] = 0
+yy = np.arange(al.shape[0])[:, None]; o = raw('walk'); L = o.mean(2); cool = o[..., 2] - o[..., 0]
+for i, m in enumerate(pieces(al, 20000)[1]):
+    x0 = max(0, np.where(m.any(0))[0].min() - 6)
+    near = nd.binary_dilation(m, iterations=2); near[330:440, x0 + 230:] = True          # whiskers are loose pixels
+    near[:, :x0] = False; near[:, x0 + 266:] = False
+    f = al * near
+    sh = nd.binary_opening((yy > 490) & (cool > 2) & (L > 85) & (f > .2), iterations=2)
+    sh = nd.binary_dilation(sh, iterations=4) & (yy > 490) & (((cool > -4) & (L > 60)) | (yy > GROUND + 1))
+    f[sh | (yy > GROUND + 1)] = 0
+    keep = nd.binary_dilation(biggest(f)); keep[330:440, x0 + 230:x0 + 264] = True; f = f * keep
+    Y, X = np.mgrid[0:al.shape[0], 0:min(x0 + 270, al.shape[1]) - x0].astype(float)
+    k = np.clip((368 - yy) / 85., 0, 1); k = k * k * (3 - 2 * k)
+    lean = k * np.clip((118 - X) / 18., 0, 1) * 6 * np.sin(2 * np.pi * i / 8)
+    cut = np.dstack([rgb * f[..., None], f])[:, x0:x0 + 270]
+    cut = np.dstack([nd.map_coordinates(cut[..., q], [Y, X - lean], order=1) for q in range(4)])
+    add('walk', cut[..., :3] / np.maximum(cut[..., 3:], .02), cut[..., 3], .76, GROUND)
+
+# ---- running: the drawn shadows go away
+rgb, al = load('run'); o = raw('run'); L = o.mean(2); sat = o.max(2) - o.min(2); yy = np.arange(al.shape[0])[:, None]
+floor = {0: 200, 1: 197, 5: 203, 6: 206, 7: 207}
+for i, m in enumerate(pieces(al)[1]):
+    f = al * nd.binary_dilation(m, iterations=3)
+    if i in floor:
+        paws = nd.binary_dilation((f[186:192] > .5).any(0), iterations=5)[None, :]      # below the ankles keep only what is under a paw
+        f[(yy > 191) & ~paws | (yy > floor[i]) | (yy > floor[i] - 8) & (sat < 15) & (L > 52) & (L < 125)] = 0
+        f = f * nd.binary_dilation(biggest(f), iterations=2)
+    add('run', rgb, f, .88, 205)
+
+# ---- everything else is drawn the way it plays
+sheet('expressions', 'emo', .51, 523)
+sheet('sleeping', 'sleep', .56, 500)
+sheet('funky_sleep', 'funky', .66)
+sheet('jump', 'jump', .72, air=(2, 3, 4))
+sheet('stretch_yawn', 'stretch', .63, 513)
+sheet('grooming', 'groom', .54)
+sheet('playing', 'play', .64, 481, .38)
+sheet('rolling', 'roll', .66)
+sheet('eating_drinking', 'food', .55, 517, .43)
+single('hugging_heart', 'love', .45)
+single('in_box', 'box', .45)
+single('hiding_in_box', 'boxhide', .43)
+single('laptop', 'laptop', .48)
+single('from_behind', 'back', .46)
+single('reaching', 'reach', .46, True)
+single('reaching', 'wave', .46)
+
+# ---- toys: the yarn (without its loose end) and the butterfly
+rgb, al = load('playing'); Y, X = np.mgrid[0:al.shape[0], 0:al.shape[1]]
+add('ball', rgb, al * np.clip(37 - np.hypot(X - 2113.5, Y - 451.5), 0, 1), .64, 452, None, False); frames[-1][3] = frames[-1][1].shape[0] / 2.
+rgb, al = load('eating_butterfly'); keep = np.zeros_like(al); keep[216:277, 190:270] = 1; f = al * keep
+add('butterfly', rgb, f * biggest(f, .5), .8, 250, None, False); frames[-1][3] = frames[-1][1].shape[0] / 2.
+
+# ---- slide every frame sideways onto the previous one of its clip, so nothing jitters
+def canvas(f, dx):
+    c = np.zeros((260, 560), np.float32); im = f[1]; g = (im[..., :3].mean(2) / 255. + .6) * (im[..., 3] / 255.)
+    x, y = int(round(280 - f[2] + dx)), int(round(220 - f[3])); w = g.shape[1]; t = max(0, -y); g = g[t:260 - y]
+    c[y + t:y + t + g.shape[0], x:x + w] = g; return c
+prev = None
+for f in frames:
+    if prev is not None and prev[0] == f[0]:
+        ref = canvas(prev, 0); f[2] -= min(range(-36, 37), key=lambda d: ((canvas(f, d) - ref) ** 2).sum() + d * d * .02)
+    prev = f
+
+W = 1800; x = y = rh = 0; pos = []
+for f in frames:
+    h, w = f[1].shape[:2]
+    if x + w + 2 > W: x = 0; y += rh + 2; rh = 0
+    pos.append((x, y)); x += w + 2; rh = max(rh, h)
+at = np.zeros((y + rh, W, 4), np.uint8); cnt = {}; lines = []
+for f, (x, y) in zip(frames, pos):
+    h, w = f[1].shape[:2]; at[y:y + h, x:x + w] = f[1]; i = cnt.get(f[0], 0); cnt[f[0]] = i + 1
+    lines.append('%s %d %d %d %d %d %.1f %.1f' % (f[0], i, x, y, w, h, f[2], f[3]))
+Image.fromarray(at).save('src/atlas.png', optimize=True); open('src/atlas.txt', 'w', newline='\n').write('\n'.join(lines) + '\n'); print(at.shape, cnt)
+
+# app icon: her head
+h = Image.fromarray(frames[0][1]); h = h.crop((h.width - 115, 0, h.width, 100)); q = Image.new('RGBA', (115, 115)); q.paste(h, (0, 8), h)
+q.resize((256, 256), Image.LANCZOS).save('src/pufulet.ico', sizes=[(16, 16), (32, 32), (48, 48), (256, 256)])
+
+if len(sys.argv) > 1:
+    rows = []
+    for c in cnt:
+        fs = [f for f in frames if f[0] == c]
+        for k in range(0, len(fs), 8): rows.append(fs[k:k + 8])
+    for part in range(0, len(rows), 10):
+        rr = rows[part:part + 10]; sh = Image.new('RGB', (240 * 8, 195 * len(rr)), (225, 228, 232)); d = ImageDraw.Draw(sh)
+        for r, fs in enumerate(rr):
+            d.text((4, r * 195 + 4), fs[0][0], fill=(255, 0, 0)); d.line((0, r * 195 + 180, 1920, r * 195 + 180), fill=(200, 150, 150))
+            for c, f in enumerate(fs):
+                im = Image.fromarray(f[1]); sh.paste(im, (int(c * 240 + 120 - f[2]), int(r * 195 + 180 - f[3])), im)
+        sh.save(os.path.join(sys.argv[1], 'contact%d.png' % (part // 10)))
